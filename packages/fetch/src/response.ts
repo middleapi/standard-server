@@ -23,6 +23,7 @@ export function toFetchResponse(
     })
 
     // not sure why, but some tests (@hono/node-server) fail without pre-accessing body
+    // oxlint-disable-next-line typescript/no-meaningless-void-operator
     void response.body
 
     return response
