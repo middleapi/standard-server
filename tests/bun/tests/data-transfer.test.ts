@@ -109,8 +109,8 @@ for (const [adapter, createClientServer] of ADAPTERS) {
         createBody: () => new Blob(['hello world'], { type: 'text/plain' }),
         assertBody: async (body: any) => {
           expect(body).toBeInstanceOf(Blob)
-          // Bun normalizes text blob types (appends the charset), so compare against a local blob
-          expect(body.type).toEqual(new Blob([], { type: 'text/plain' }).type)
+          // Bun may append the charset to a received text blob type, depending on its version
+          expect(body.type).toMatch(/^text\/plain(?:;charset=utf-8)?$/)
           expect(await body.text()).toEqual('hello world')
         },
       },
@@ -120,8 +120,8 @@ for (const [adapter, createClientServer] of ADAPTERS) {
         assertBody: async (body: any) => {
           expect(body).toBeInstanceOf(File)
           expect(body.name).toEqual('test.txt')
-          // Bun normalizes text blob types (appends the charset), so compare against a local blob
-          expect(body.type).toEqual(new Blob([], { type: 'text/plain' }).type)
+          // Bun may append the charset to a received text blob type, depending on its version
+          expect(body.type).toMatch(/^text\/plain(?:;charset=utf-8)?$/)
           expect(await body.text()).toEqual('hello world')
         },
       },
