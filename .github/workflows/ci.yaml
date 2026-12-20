@@ -34,7 +34,7 @@ jobs:
 
       - run: pnpm runtime set node ${{ matrix.node-version }}
 
-      - run: pnpm runtime set bun 1
+      - run: pnpm runtime set bun 1.5
 
       - run: pnpm i
 
