@@ -55,6 +55,28 @@ function toStandaloneBytes(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuff
   return new Uint8Array(bytes)
 }
 
+/**
+ * Cancelling a stream that already errored rejects with that same error, but there is
+ * nothing left to cancel, so only a failing cancel of a healthy stream rejects.
+ */
+export async function cancelOctetStream(
+  reader: ReadableStreamDefaultReader,
+  reason?: unknown,
+): Promise<void> {
+  try {
+    await reader.cancel(reason)
+  } catch (error) {
+    const errored = await reader.closed.then(
+      () => false,
+      () => true,
+    )
+
+    if (!errored) {
+      throw error
+    }
+  }
+}
+
 export class OctetStreamTransmitter {
   private isDone = false
   private readonly reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>
@@ -70,7 +92,7 @@ export class OctetStreamTransmitter {
   async cancel(): Promise<void> {
     if (!this.isDone) {
       this.isDone = true
-      await this.reader.cancel()
+      await cancelOctetStream(this.reader)
     }
   }
 
