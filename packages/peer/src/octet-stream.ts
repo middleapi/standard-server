@@ -70,7 +70,8 @@ export class OctetStreamTransmitter {
   async cancel(): Promise<void> {
     if (!this.isDone) {
       this.isDone = true
-      await this.reader.cancel()
+      // WARNING: errors that occur here are silently ignored.
+      await this.reader.cancel().catch(() => {})
     }
   }
 

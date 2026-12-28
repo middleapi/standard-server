@@ -171,7 +171,8 @@ export class ServerPeer {
       throw reason
     } finally {
       if (untransmittedBody !== undefined) {
-        await cancelStandardBody(untransmittedBody, signal.reason)
+        // WARNING: errors that occur here are silently ignored.
+        await cancelStandardBody(untransmittedBody, signal.reason).catch(() => {})
       }
     }
   }

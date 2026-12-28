@@ -278,6 +278,23 @@ describe('octetStreamTransmitter', () => {
     expect(cancel).toHaveBeenCalledTimes(0)
   })
 
+  it('cancel ignores a stream that already errored', async () => {
+    const stream = new ReadableStream({
+      start: (controller) => controller.error(new Error('aborted')),
+    })
+
+    const transmitter = new OctetStreamTransmitter(stream, 'msg-1', vi.fn())
+    await expect(transmitter.cancel()).resolves.toBeUndefined()
+  })
+
+  it('cancel ignores a stream that fails to clean up', async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error('cleanup failed')))
+
+    const transmitter = new OctetStreamTransmitter(new ReadableStream({ cancel }), 'msg-1', vi.fn())
+    await expect(transmitter.cancel()).resolves.toBeUndefined()
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
   it('cancel is idempotent', async () => {
     let cancelCount = 0
     const stream = new ReadableStream({

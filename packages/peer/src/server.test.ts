@@ -277,22 +277,45 @@ describe('serverPeer', () => {
       expect(cleanup).toHaveBeenCalledWith({ kind: 'cancelled' })
     })
 
-    it('rejects when a response body returned after abort fails to clean up', async () => {
-      const error = new Error('cleanup failed')
-      const handler = vi.fn<HandlerFn>().mockImplementation(async () => {
-        await peer.message(makeCancelMessage('1'), vi.fn())
-        return eventStreamResponse(
-          new AsyncIteratorClass(
-            async () => ({ done: true, value: undefined }),
-            async () => {
-              throw error
-            },
-          ),
-        )
+    describe.each<[name: string, create: (cleanup: () => Promise<void>) => StandardResponse]>([
+      ['octet stream', (cleanup) => octetStreamResponse(new ReadableStream({ cancel: cleanup }))],
+      [
+        'event stream',
+        (cleanup) =>
+          eventStreamResponse(new AsyncIteratorClass(() => new Promise(() => {}), cleanup)),
+      ],
+    ])('ignores a response body that fails to clean up (%s)', (_, create) => {
+      const cleanup = vi.fn(() => Promise.reject(new Error('cleanup failed')))
+
+      beforeEach(() => {
+        cleanup.mockClear()
       })
 
-      await expect(peer.message(makeRequestMessage(), handler)).rejects.toBe(error)
-      expect(send).toHaveBeenCalledTimes(0)
+      it('when the peer closes while streaming', async () => {
+        void peer.message(makeRequestMessage(), async () => create(cleanup))
+        await sleep(1) // let it start streaming
+
+        await expect(peer.close()).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
+
+      it('when the client cancels while streaming', async () => {
+        void peer.message(makeRequestMessage(), async () => create(cleanup))
+        await sleep(1) // let it start streaming
+
+        await expect(peer.message(makeCancelMessage('1'), vi.fn())).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
+
+      it('when the body is returned after abort', async () => {
+        const promise = peer.message(makeRequestMessage(), async () => {
+          await peer.close()
+          return create(cleanup)
+        })
+
+        await expect(promise).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
     })
 
     it('cancels the response body when sending the response message fails', async () => {

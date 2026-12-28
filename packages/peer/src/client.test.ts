@@ -421,6 +421,22 @@ describe('clientPeer', () => {
       await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce())
     })
 
+    it.each<[name: string, end: (id: string) => Promise<void>]>([
+      ['the peer closes', () => peer.close()],
+      ['the server cancels the stream', (id) => peer.message(makeStreamCancelMessage(id))],
+    ])('ignores a request body that fails to clean up when %s', async (_, end) => {
+      const cancel = vi.fn(() => Promise.reject(new Error('cleanup failed')))
+      const { id, promise } = await requestAndGetId(
+        makeRequest({ body: new ReadableStream({ cancel }) }),
+      )
+
+      await expect(end(id)).resolves.toBeUndefined()
+      expect(cancel).toHaveBeenCalledOnce()
+
+      await peer.close()
+      await expect(promise).rejects.toThrow(AbortError)
+    })
+
     it('cancels the request body when send throws', async () => {
       const error = new Error('send failed')
       send.mockRejectedValueOnce(error)
