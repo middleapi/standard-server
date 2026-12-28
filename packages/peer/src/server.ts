@@ -6,7 +6,7 @@ import { AbortError, hasAnyDefinedValue, isAsyncIteratorObject } from '@standard
 import { encodeAtomicStandardBody, toStandardBody } from './body'
 import { EventStreamTransmitter } from './event-stream'
 import { HibernationAsyncIteratorClass } from './hibernation'
-import { cancelOctetStream, OctetStreamTransmitter } from './octet-stream'
+import { OctetStreamTransmitter } from './octet-stream'
 import type {
   ClientPeerSendMessage,
   PeerEventStreamMessage,
@@ -21,15 +21,6 @@ interface ServerPeerRequestStateInternal {
   octetStreamMessageQueue?: Queue<PeerOctetStreamMessage> | undefined
   eventStreamTransmitter?: EventStreamTransmitter | undefined
   octetStreamTransmitter?: OctetStreamTransmitter | undefined
-}
-
-/**
- * A body tied to the request signal fails with the abort reason, which is expected when closing.
- */
-function rethrowUnlessAbortReason(error: unknown, reason: unknown): void {
-  if (error !== reason) {
-    throw error
-  }
 }
 
 export class ServerPeer {
@@ -180,12 +171,8 @@ export class ServerPeer {
       throw reason
     } finally {
       if (untransmittedBody !== undefined) {
-        const promise =
-          untransmittedBody instanceof ReadableStream
-            ? cancelOctetStream(untransmittedBody.getReader(), signal.reason)
-            : cancelStandardBody(untransmittedBody)
-
-        await promise.catch((error) => rethrowUnlessAbortReason(error, signal.reason))
+        // WARNING: errors that occur here are silently ignored.
+        await cancelStandardBody(untransmittedBody, signal.reason).catch(() => {})
       }
     }
   }
@@ -220,9 +207,8 @@ export class ServerPeer {
 
     const promises = [state.eventStreamTransmitter, state.octetStreamTransmitter]
       .filter((transmitter) => transmitter !== undefined)
-      .map((transmitter) =>
-        transmitter.cancel().catch((error) => rethrowUnlessAbortReason(error, reason)),
-      )
+      // WARNING: errors that occur here are silently ignored.
+      .map((transmitter) => transmitter.cancel().catch(() => {}))
     state.eventStreamTransmitter = undefined
     state.octetStreamTransmitter = undefined
 

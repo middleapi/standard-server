@@ -277,106 +277,45 @@ describe('serverPeer', () => {
       expect(cleanup).toHaveBeenCalledWith({ kind: 'cancelled' })
     })
 
-    it('rejects when a response body returned after abort fails to clean up', async () => {
-      const error = new Error('cleanup failed')
-      const handler = vi.fn<HandlerFn>().mockImplementation(async () => {
-        await peer.message(makeCancelMessage('1'), vi.fn())
-        return eventStreamResponse(
-          new AsyncIteratorClass(
-            async () => ({ done: true, value: undefined }),
-            async () => {
-              throw error
-            },
-          ),
-        )
-      })
-
-      await expect(peer.message(makeRequestMessage(), handler)).rejects.toBe(error)
-      expect(send).toHaveBeenCalledTimes(0)
-    })
-
-    describe('with a response body that fails when the signal aborts', () => {
-      const streamFailingWith = (signal: AbortSignal, getError: () => unknown) =>
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(new Uint8Array([1]))
-            signal.addEventListener('abort', () => controller.error(getError()))
-          },
-        })
-
-      const bodies: [name: string, create: (signal: AbortSignal) => StandardResponse][] = [
-        [
-          'octet stream',
-          (signal) => octetStreamResponse(streamFailingWith(signal, () => signal.reason)),
-        ],
-        [
-          'octet stream with its own error',
-          (signal) => octetStreamResponse(streamFailingWith(signal, () => new Error('stopped'))),
-        ],
-        [
-          'event stream',
-          (signal) => {
-            const reader = streamFailingWith(signal, () => signal.reason).getReader()
-            return eventStreamResponse(
-              new AsyncIteratorClass(
-                () => reader.read() as Promise<IteratorResult<unknown>>,
-                () => reader.cancel(),
-              ),
-            )
-          },
-        ],
-      ]
-
-      it.each(bodies)('closes while streaming (%s)', async (_, create) => {
-        const promise = peer.message(makeRequestMessage(), async ({ signal }) => create(signal!))
-        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2)) // response, then chunk
-
-        await expect(peer.close()).resolves.toBeUndefined()
-        await expect(promise).resolves.toBeUndefined()
-      })
-
-      it.each(bodies)('handles a cancel message while streaming (%s)', async (_, create) => {
-        const promise = peer.message(makeRequestMessage(), async ({ signal }) => create(signal!))
-        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2)) // response, then chunk
-
-        await expect(peer.message(makeCancelMessage('1'), vi.fn())).resolves.toBeUndefined()
-        await expect(promise).resolves.toBeUndefined()
-      })
-
-      it.each(bodies)('closes before the body is returned (%s)', async (_, create) => {
-        const promise = peer.message(makeRequestMessage(), async ({ signal }) => {
-          const response = create(signal!)
-          await peer.close()
-          return response
-        })
-
-        await expect(promise).resolves.toBeUndefined()
-        expect(send).toHaveBeenCalledTimes(0)
-      })
-    })
-
-    it.each<[name: string, create: (error: Error) => StandardResponse]>([
-      [
-        'octet stream',
-        (error) => octetStreamResponse(new ReadableStream({ cancel: () => Promise.reject(error) })),
-      ],
+    describe.each<[name: string, create: (cleanup: () => Promise<void>) => StandardResponse]>([
+      ['octet stream', (cleanup) => octetStreamResponse(new ReadableStream({ cancel: cleanup }))],
       [
         'event stream',
-        (error) =>
-          eventStreamResponse(
-            new AsyncIteratorClass<unknown>(
-              () => new Promise(() => {}),
-              () => Promise.reject(error),
-            ),
-          ),
+        (cleanup) =>
+          eventStreamResponse(new AsyncIteratorClass(() => new Promise(() => {}), cleanup)),
       ],
-    ])('rejects when an active response body fails to clean up (%s)', async (_, create) => {
-      const error = new Error('cleanup failed')
-      void peer.message(makeRequestMessage(), async () => create(error))
-      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-      await sleep(0)
+    ])('ignores a response body that fails to clean up (%s)', (_, create) => {
+      const cleanup = vi.fn(() => Promise.reject(new Error('cleanup failed')))
 
-      await expect(peer.close()).rejects.toBe(error)
+      beforeEach(() => {
+        cleanup.mockClear()
+      })
+
+      it('when the peer closes while streaming', async () => {
+        void peer.message(makeRequestMessage(), async () => create(cleanup))
+        await sleep(1) // let it start streaming
+
+        await expect(peer.close()).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
+
+      it('when the client cancels while streaming', async () => {
+        void peer.message(makeRequestMessage(), async () => create(cleanup))
+        await sleep(1) // let it start streaming
+
+        await expect(peer.message(makeCancelMessage('1'), vi.fn())).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
+
+      it('when the body is returned after abort', async () => {
+        const promise = peer.message(makeRequestMessage(), async () => {
+          await peer.close()
+          return create(cleanup)
+        })
+
+        await expect(promise).resolves.toBeUndefined()
+        expect(cleanup).toHaveBeenCalledOnce()
+      })
     })
 
     it('cancels the response body when sending the response message fails', async () => {
