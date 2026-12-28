@@ -207,8 +207,7 @@ export class ServerPeer {
 
     const promises = [state.eventStreamTransmitter, state.octetStreamTransmitter]
       .filter((transmitter) => transmitter !== undefined)
-      // WARNING: errors that occur here are silently ignored.
-      .map((transmitter) => transmitter.cancel().catch(() => {}))
+      .map((transmitter) => transmitter.cancel())
     state.eventStreamTransmitter = undefined
     state.octetStreamTransmitter = undefined
 

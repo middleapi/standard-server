@@ -320,6 +320,18 @@ describe('eventStreamTransmitter', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('cancel ignores an iterator that fails to clean up', async () => {
+    const returnFn = vi.fn(() => Promise.reject(new Error('cleanup failed')))
+    const iter: AsyncIterator<unknown> = {
+      next: () => new Promise(() => {}),
+      return: returnFn,
+    }
+
+    const transmitter = new EventStreamTransmitter(iter, 'msg-1', vi.fn())
+    await expect(transmitter.cancel()).resolves.toBeUndefined()
+    expect(returnFn).toHaveBeenCalledTimes(1)
+  })
+
   it('cancel is idempotent', async () => {
     const returnFn = vi.fn(async () => ({ done: true as const, value: undefined }))
     const iter: AsyncIterator<unknown> = {

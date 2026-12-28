@@ -55,7 +55,11 @@ export class EventStreamTransmitter {
   async cancel(): Promise<void> {
     if (!this.isDone) {
       this.isDone = true
-      await this.iterator.return?.()
+      try {
+        await this.iterator.return?.()
+      } catch {
+        // WARNING: errors that occur here are silently ignored.
+      }
     }
   }
 
