@@ -55,7 +55,7 @@
     "@standard-server/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.164",
-    "@types/node": "^26.6.6"
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^26.6.12"
   }
 }
